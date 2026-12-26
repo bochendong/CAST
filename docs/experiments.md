@@ -11,7 +11,7 @@
 | CAST-Fixed | fixed | fixed | 16283 | 39500 |
 | CAST | cast | conditioned | 16283 | 39500 |
 
-For each prefix and seed (36001, 36002, 36003), use configs/PREFIX_SEED_first.json followed by configs/PREFIX_SEED_full.json. The latter specifies a cumulative stopping step. Only the seed-specific files define these runs. The five unnumbered examples and legacy_fixed_48849.json belong to earlier experiments. See [model map](model_map.json) and [endpoint counts](endpoints.csv). Additional file 1 contains the paired one-pass outcomes for MTL-LoRA. This driver covers the six main arms.
+For each prefix and seed (36001, 36002, 36003), use configs/PREFIX_SEED_first.json followed by configs/PREFIX_SEED_full.json. The latter specifies a cumulative stopping step. Only the seed-specific files define these runs. The five unnumbered examples and legacy_fixed_48849.json belong to earlier experiments. See [model map](model_map.json) and [endpoint counts](endpoints.csv). Supplementary Section S6 reports the one-pass comparison with MTL-LoRA. This driver covers the six main arms.
 
 Use the common rank-16 initialization directly for both specialists and Joint. Run `cast-mol initialize` for the three rank-24 arms with the corresponding variant and training seed. Joint-24 appends eight Kaiming-initialized down-projection rows using the seed and parameter name. All 24 directions contribute to both tasks. CAST and CAST-Fixed activate the shared eight plus the relevant private eight.
 
@@ -21,7 +21,7 @@ Data seed 36001 fixes the same initial order for all runs. Training seed and dat
 
 At the full endpoint each bucket contributes 197,500 records including repeats. For b buckets and effective batch size 65 the total update count is ceil(81,415 b / 65) + ceil(116,085 b / 65). Finish a partial batch at each phase boundary. Resume with the optimizer moments, step, random states and data position intact. Use a cosine schedule with initial learning rate 0.000005 and horizon 162,830 b additional records. Stop after 116,085 b additional records. The specialist streams preserve within-task order. See Supplementary Sections S2 and S4.3 for the schedule and checkpoint selection.
 
-The environment below describes the original implementation. The later output novelty and change audit used RDKit 2024.09.6. The offline summaries in Additional file 1 need no RDKit installation.
+The environment below describes the original implementation. The later output novelty and change audit used RDKit 2024.09.6. The Table 3 check uses only the Python standard library.
 
 ## Environment and reproducibility
 

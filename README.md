@@ -30,7 +30,7 @@ The six models use the same frozen backbone and matched training exposure per ta
 ## What is included
 
 - [Source code](src/mosa/) for the controllers, training, generation and scoring, with [tests](tests/) and [example requests](examples/requests.jsonl).
-- [Reproduction guide](docs/reproduction.md) for the saved results and [paired analysis scripts](analysis/). Request-level analyses use the separate manuscript archive **Additional file 1**.
+- [Reproduction guide](docs/reproduction.md) for the saved results and [paired analysis scripts](analysis/). The repository includes aggregate counts for Table 3. Paired analyses require individual predictions or outcomes, which are not distributed with the code.
 - [Data and model requirements](docs/data.md), including input checksums and upstream sources. The indexed training corpus, ordered panels, raw model outputs, adapters, controller weights and third-party predictors are outside this repository.
 
 ## Install and check

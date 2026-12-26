@@ -4,19 +4,11 @@
 
 Run `python scripts/check_results.py` from the repository root with Python 3.11 or later. It reads [the per-seed counts](endpoints.csv) and [the model definitions](model_map.json), checks the run and request counts, and prints the two success columns from Table 3. The numbers come from saved evaluations. This check requires neither a GPU nor the model weights.
 
-## Repeat the paired analyses
+## Paired analyses
 
-The [analysis scripts](../analysis/) use the paired records distributed with manuscript **Additional file 1**. Extract that archive into a new directory and run the following commands **in the extracted directory**, where the scripts and input files are together. Use Python 3.12 and NumPy 1.26.4 for the numerical checks.
+The [analysis scripts](../analysis/) show how we computed the paired comparisons. The aggregate counts in this repository cannot recover the outcome of each request. The original per-request inputs are not distributed with the code.
 
-```bash
-python verify.py
-python contrasts.py
-python sweep.py
-python paired_transitions.py
-python task_sensitivity.py
-```
-
-Compare the JSON output of the last four commands with the matching JSON files in the archive. The archive README describes the additional plotting and chemical analyses. Some scripts write derived files in the working directory. Keep a clean copy of the archive.
+For example, `contrasts.py` reads `generation_paired.csv` from the script directory. To run a script on compatible records, copy it and its required input files into a working directory. Some scripts write derived files there. We used Python 3.12 and NumPy 1.26.4 for the numerical checks.
 
 | Question | Script | Manuscript |
 | --- | --- | --- |
