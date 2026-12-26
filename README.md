@@ -1,57 +1,69 @@
-# MOSA
+# CAST
 
-Source code accompanying **MOSA: Molecular Subspace Assembly for Unified Molecular Generation and Editing**. This repository is prepared for anonymous review.
+**Conditional Adaptation with Shared and Task-Specific Subspaces**
 
-MOSA uses a frozen Qwen2.5-VL-7B-Instruct backbone with shared and task-specific low-rank branches. Property conditions compose the shared branch; the source molecule and requested properties modulate the editing branch. Inputs and outputs are text, with molecules represented as SMILES.
+Code for *A Unified Framework for Molecular Design through Joint Generation and Editing*.
 
-## Included
+CAST trains one adapter to generate molecules from property targets and to edit an existing molecule while preserving its structure. Each request activates eight shared directions and eight task-specific directions. A property controller scales the shared features. An editing controller uses the source fingerprint and the requested changes to scale and shift the private editing features.
 
-- The request-conditioned composer, source features, and checkpoint loading.
-- Completion-only supervised training, balanced sampling, and full-state continuation.
-- Raw@1 generation and strict molecular scoring, including the structural-retention threshold.
-- Configurations for MOSA, its fixed-composition setting, Joint, and the two task specialists.
-- Protocol and checkpoint-identity notes, example requests, and executable tests.
+## Check the main results
 
-Historical experiment drivers and cluster-specific launchers are outside this release. The original research records remain archived. The fixed-composition setting is retained because it supplies the extended-budget external-comparison results; it is explicitly distinguished from the request-conditioned one-pass results.
+From the repository root, run the following command with Python 3.11 or later. It uses only the standard library and the included counts.
+
+```bash
+python scripts/check_results.py
+```
+
+Strict success on 6,000 generation requests and 5,000 editing requests per seed, expressed as mean ± sample standard deviation across three seeds (Table 3).
+
+| Model | Generation (%) | Editing (%) |
+| --- | ---: | ---: |
+| Generation specialist | 52.41 ± 0.55 | — |
+| Editing specialist | — | 74.75 ± 0.13 |
+| Joint | 57.23 ± 0.63 | 68.64 ± 0.23 |
+| Joint-24 | 59.41 ± 0.24 | 71.84 ± 0.56 |
+| CAST-Fixed | 59.59 ± 0.60 | 75.89 ± 0.36 |
+| CAST | 60.32 ± 0.16 | 76.97 ± 0.06 |
+
+The six models use the same frozen backbone and matched training exposure per task. The joint models reached 39,500 updates. The generation and editing specialists reached 18,232 and 21,270 updates, respectively. The [experiment guide](docs/experiments.md) maps all 36 phase configurations to the 18 runs.
+
+## What is included
+
+- [Source code](src/mosa/) for the controllers, training, generation and scoring, with [tests](tests/) and [example requests](examples/requests.jsonl).
+- [Reproduction guide](docs/reproduction.md) for the saved results and [paired analysis scripts](analysis/). Request-level analyses use the separate manuscript archive **Additional file 1**.
+- [Data and model requirements](docs/data.md), including input checksums and upstream sources. The indexed training corpus, ordered panels, raw model outputs, adapters, controller weights and third-party predictors are outside this repository.
 
 ## Install and check
 
 Python 3.11 is the reference environment. Install the CUDA-enabled PyTorch build appropriate for your machine, then:
 
 ```bash
+git clone https://github.com/bochendong/CAST.git
+cd CAST
 python -m pip install -e '.[model,test]'
 python -m pytest -q
-mosa --help
+cast-mol --help
 ```
 
-The model extras pin the upstream versions corresponding to the experiment environment. The original run used site-built distributions of these versions; see [Environment and reproducibility](docs/reproduction.md). GPU generation and training require a local copy of the base model and compatible adapter weights.
+The Python module and original command remain available as `mosa` for checkpoint and script compatibility. The [experiment guide](docs/experiments.md) lists dependency versions and initialization rules.
 
-## Use
+## Training and evaluation
+
+Use the original indexed corpus, common untrained adapter, local Qwen model and ordered test requests described in [Inputs](docs/data.md). Replace the paths below with those locations. Use fresh output paths. The first checkpoint must include optimizer and scheduler state. Model-only exports are suitable for inference.
 
 ```bash
-mosa initialize --source checkpoints/common-step-zero \
-  --output checkpoints/mosa-initial --variant conditioned
-
-mosa prepare --release data/indexed-release --output data/balanced
-
-mosa train --base-model checkpoints/Qwen2.5-VL-7B-Instruct \
-  --adapter checkpoints/mosa-initial --data data/balanced/train.jsonl \
-  --config configs/mosa.json --output outputs/mosa
-
-mosa generate --base-model checkpoints/Qwen2.5-VL-7B-Instruct \
-  --adapter outputs/mosa/adapter --requests examples/requests.jsonl \
-  --output outputs/predictions.jsonl
-
-mosa score --requests examples/requests.jsonl \
-  --predictions outputs/predictions.jsonl --output outputs/scores.json
+cast-mol prepare --release indexed --output balanced
+cast-mol initialize --source common16 --variant conditioned --seed 36001 --output cast-init
+cast-mol train --base-model Qwen --adapter cast-init --data balanced/train.jsonl --config configs/cast_36001_first.json --output first
+cast-mol train --base-model Qwen --adapter cast-init --data balanced/train.jsonl --config configs/cast_36001_full.json --resume first/checkpoint-16283 --output full
+for mode in de_novo edit; do
+  cast-mol generate --variant conditioned --base-model Qwen --adapter full/adapter --requests "panels/test_${mode}.jsonl" --output "${mode}.jsonl"
+  cast-mol score --requests "panels/test_${mode}.jsonl" --predictions "${mode}.jsonl" --output "${mode}.scores.json"
+done
 ```
 
-The example requests illustrate the interface; they are not benchmark results. Generation requires model weights and is not expected to work from the source archive alone.
-
-## Reproduction scope
-
-This review release contains implementation, configurations, protocol documentation and tests. It does **not** bundle the full training corpus, the frozen evaluation panels, trained adapters, base-model weights, or third-party assay predictors. Therefore the complete numerical tables cannot yet be reproduced solely from this archive. [Data and artifacts](docs/data.md) specifies the required inputs and access status; [main experiments](docs/experiments.md) maps each reported result to its actual configuration and budget.
+Use the [run table](docs/experiments.md) for other seeds, variants, initialization rules and resume steps. For a specialist evaluate only its own mode. Editing requires both trusted classifier files. The example prompts are for interface checks only. The tests cover the registered replay hash, exposure, learning rates, synthetic controller behavior, adapter expansion and checkpoint serialization. The complete GPU training campaign has not been rerun with this portable driver.
 
 ## License
 
-The code is distributed under Apache-2.0. Qwen, RDKit, PEFT, Transformers and third-party datasets/models retain their own licenses. See [method and dependency attribution](docs/attribution.md).
+The source implementation uses Apache-2.0. See [LICENSE](LICENSE) and [attribution](docs/attribution.md). Dependencies, model weights and datasets retain their respective terms.

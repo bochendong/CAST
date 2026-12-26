@@ -114,3 +114,22 @@ def test_initialization_rejects_trained_adapter(tmp_path):
     model.save_pretrained(tmp_path / 'source')
     with pytest.raises(ValueError):
         initialize(tmp_path / 'source', tmp_path / 'out')
+
+
+def test_within_task_conditioning():
+    # Hold the rank inputs fixed and vary one request component at a time.
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        torch.manual_seed(36001)
+        composer = Composer(['projection']).eval()
+        for parameter in composer.parameters():
+            parameter.uniform_(-.2, .2)
+        rows = [request(), request(source='c1ccccc1'),
+                request(conditions=[dict(property='MW',goal='decrease')])]
+        composer.set_context(batch_features([encode(r) for r in rows], 'cpu'))
+        scale, shift = composer.coefficients(0)
+        torch.testing.assert_close(scale[0,:8], scale[1,:8])
+        assert not torch.allclose(scale[0,16:], scale[1,16:])
+        assert not torch.allclose(shift[0,16:], shift[1,16:])
+        assert not torch.allclose(scale[0,:8], scale[2,:8])
+        assert not torch.count_nonzero(shift[:,:16])
+        assert not torch.count_nonzero(scale[:,8:16])

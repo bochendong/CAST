@@ -3,9 +3,9 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mosa-molecules"
-version = "0.1.0"
-description = "Molecular Subspace Assembly for unified generation and editing"
+name = "cast-molecules"
+version = "1.0.0"
+description = "CAST: Conditional Adaptation with Shared and Task-Specific Subspaces"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -15,7 +15,11 @@ dependencies = ["numpy==1.26.4", "rdkit==2025.9.4"]
 model = ["torch==2.12.0", "transformers==5.10.1", "peft==0.18.1", "safetensors==0.7.0", "accelerate==1.13.0"]
 test = ["pytest>=8,<10"]
 
+[project.urls]
+Repository = "https://github.com/bochendong/CAST"
+
 [project.scripts]
+cast-mol = "mosa.cli:main"
 mosa = "mosa.cli:main"
 
 [tool.setuptools.packages.find]
@@ -24,3 +28,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.setuptools.package-data]
+mosa = ["inputs.json"]

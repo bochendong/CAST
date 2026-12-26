@@ -1,0 +1,116 @@
+[
+  {
+    "model": "Generation specialist",
+    "archive_alias": "denovo",
+    "csv_label": "denovo",
+    "stored_rank": 16,
+    "active_rank": 16,
+    "buckets": 6,
+    "first_updates": 7516,
+    "full_updates": 18232,
+    "full_training_examples": 1185000,
+    "data_seed": 36001,
+    "training_seeds": [
+      36001,
+      36002,
+      36003
+    ],
+    "effective_batch": 65,
+    "modulation": "none"
+  },
+  {
+    "model": "Editing specialist",
+    "archive_alias": "edit",
+    "csv_label": "edit",
+    "stored_rank": 16,
+    "active_rank": 16,
+    "buckets": 7,
+    "first_updates": 8768,
+    "full_updates": 21270,
+    "full_training_examples": 1382500,
+    "data_seed": 36001,
+    "training_seeds": [
+      36001,
+      36002,
+      36003
+    ],
+    "effective_batch": 65,
+    "modulation": "none"
+  },
+  {
+    "model": "Joint",
+    "archive_alias": "joint",
+    "csv_label": "joint",
+    "stored_rank": 16,
+    "active_rank": 16,
+    "buckets": 13,
+    "first_updates": 16283,
+    "full_updates": 39500,
+    "full_training_examples": 2567500,
+    "data_seed": 36001,
+    "training_seeds": [
+      36001,
+      36002,
+      36003
+    ],
+    "effective_batch": 65,
+    "modulation": "none"
+  },
+  {
+    "model": "Joint-24",
+    "archive_alias": "dense",
+    "csv_label": "dense",
+    "stored_rank": 24,
+    "active_rank": 24,
+    "buckets": 13,
+    "first_updates": 16283,
+    "full_updates": 39500,
+    "full_training_examples": 2567500,
+    "data_seed": 36001,
+    "training_seeds": [
+      36001,
+      36002,
+      36003
+    ],
+    "effective_batch": 65,
+    "modulation": "none"
+  },
+  {
+    "model": "CAST-Fixed",
+    "archive_alias": "fixed",
+    "csv_label": "fixed",
+    "stored_rank": 24,
+    "active_rank": 16,
+    "buckets": 13,
+    "first_updates": 16283,
+    "full_updates": 39500,
+    "full_training_examples": 2567500,
+    "data_seed": 36001,
+    "training_seeds": [
+      36001,
+      36002,
+      36003
+    ],
+    "effective_batch": 65,
+    "modulation": "fixed"
+  },
+  {
+    "model": "CAST",
+    "archive_alias": "mosa",
+    "csv_label": "cast",
+    "stored_rank": 24,
+    "active_rank": 16,
+    "buckets": 13,
+    "first_updates": 16283,
+    "full_updates": 39500,
+    "full_training_examples": 2567500,
+    "data_seed": 36001,
+    "training_seeds": [
+      36001,
+      36002,
+      36003
+    ],
+    "effective_batch": 65,
+    "modulation": "learned"
+  }
+]

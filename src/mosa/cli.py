@@ -1,4 +1,5 @@
-"""Command-line interface for the anonymous source release."""
+# Adapted for the CAST journal reproduction package, December 2026.
+"""CAST: joint molecular generation and editing with shared and task-specific subspaces."""
 import argparse
 import json
 from pathlib import Path
@@ -21,7 +22,7 @@ def main():
     init.add_argument('--source', required=True, type=Path)
     init.add_argument('--output', required=True, type=Path)
     init.add_argument('--seed', type=int, default=36001)
-    init.add_argument('--variant', choices=['conditioned', 'fixed'], default='conditioned')
+    init.add_argument('--variant', choices=['conditioned', 'fixed', 'dense'], default='conditioned')
     train = commands.add_parser('train', help='Completion SFT with full-state checkpointing')
     for key in ('base-model', 'adapter', 'data', 'config', 'output'):
         train.add_argument('--' + key, required=True)
@@ -30,7 +31,7 @@ def main():
     generate = commands.add_parser('generate', help='Frozen sampled Raw@1 evaluation')
     for key in ('base-model', 'adapter', 'requests', 'output'):
         generate.add_argument('--' + key, required=True)
-    generate.add_argument('--variant', choices=['conditioned', 'fixed', 'joint', 'specialist'], default='conditioned')
+    generate.add_argument('--variant', choices=['conditioned', 'fixed', 'joint', 'specialist', 'dense'], default='conditioned')
     generate.add_argument('--seed', type=int, default=36051)
     score = commands.add_parser('score', help='Score a complete one-output-per-request file')
     for key in ('requests', 'predictions', 'output'):

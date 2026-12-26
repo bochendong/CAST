@@ -1,3 +1,4 @@
+# Adapted for the CAST journal reproduction package, December 2026.
 """Portable single-device completion SFT with full-state checkpoints."""
 import json
 import math
@@ -12,6 +13,7 @@ from .objectives import StableCompletionTrainerMixin
 
 ONE_PASS_ROWS = 1058395
 ONE_PASS_STEPS = 16283
+BUCKETS = [f'de_novo:{k}p' for k in range(2, 8)] + [f'edit:{k}p' for k in range(1, 8)]
 
 
 def replay_order(rows, seed, epochs):
@@ -27,13 +29,30 @@ def replay_order(rows, seed, epochs):
 
 
 def learning_rate(step, rows, *, extended=False):
-    if extended and step >= ONE_PASS_STEPS:
-        progress = min(max((step - ONE_PASS_STEPS) / (2 * ONE_PASS_STEPS), 0), 1)
+    if extended and step >= math.ceil(rows / 65):
+        progress = min((step - math.ceil(rows / 65)) * 65 / (2 * rows), 1)
         return 5e-6 * (1 + math.cos(math.pi * progress)) / 2
     progress = min(step * 65 / rows, 1)
     warmup = 6500 / ONE_PASS_ROWS
     factor = progress / warmup if progress < warmup else max(0, (1 - progress) / (1 - warmup))
     return 2e-5 * factor
+
+
+def full_order(mode, seed=36001):
+    """Return indices in the task-filtered first pass, with never-read resume slots."""
+    sequence = replay_order(ONE_PASS_ROWS, seed, 3)[:39500 * 65]
+    if mode == "both":
+        return sequence
+    if mode not in ("edit", "de_novo"):
+        raise ValueError(mode)
+    is_gen = mode == "de_novo"
+    n, start = (6, 0) if is_gen else (7, 6)
+    filtered = sequence[(sequence % 13 < 6) == is_gen]
+    local = (filtered // 13) * n + (filtered % 13 - start)
+    anchor = 81415 * n
+    assert len(local) == 197500 * n and np.array_equal(local[:anchor], np.arange(anchor))
+    # Trainer skips whole batches. Phase 1 finished with a short optimizer update.
+    return np.concatenate([local[:anchor], np.full((-anchor) % 65, -1, dtype="int64"), local[anchor:]])
 
 
 class OrderedRecords(IndexedChatDataset):
@@ -51,6 +70,8 @@ class OrderedRecords(IndexedChatDataset):
                 row = json.loads(line)
                 key = f"{row['task_mode']}:{row['property_count']}p"
                 counts[key] = counts.get(key, 0) + 1
+                if key != BUCKETS[(sum(counts.values()) - 1) % 13]:
+                    raise ValueError("Training file is not in canonical bucket order")
                 if mode == 'both' or row['task_mode'] == mode:
                     offsets.append(offset)
         expected = {**{f'de_novo:{k}p': 81415 for k in range(2, 8)},
@@ -61,15 +82,17 @@ class OrderedRecords(IndexedChatDataset):
         self.indices = [np.asarray(offsets, dtype=np.uint64)]
         self.cumulative = [0, len(offsets)]
         self._handles = {}
-        if epochs > 1 and mode != 'both':
-            raise ValueError('Extended replay is defined for the unified model')
-        self.order = replay_order(len(offsets), seed, epochs) if mode == 'both' else np.arange(len(offsets))
+        self.first_pass_rows = len(offsets)
+        self.order = full_order(mode, seed) if epochs == 3 else np.arange(len(offsets))
 
     def __len__(self):
         return len(self.order)
 
     def _row(self, index):
-        return super()._row(int(self.order[index]))
+        pos = int(self.order[index])
+        if pos < 0:
+            raise RuntimeError('Read a completed phase boundary during resume')
+        return super()._row(pos)
 
     def __getitem__(self, index):
         item = super().__getitem__(index)
@@ -99,8 +122,10 @@ def train(base_model, adapter, data, config_path, output, *, resume=None, stop_a
     if physical not in (5, 13, 65) or cfg['effective_batch'] != 65:
         raise ValueError('The registered effective batch is 65')
     extended = cfg['epochs'] == 3
-    if extended and (resume is None or cfg['variant'] != 'fixed'):
-        raise ValueError('Fixed extended training resumes the full first-pass checkpoint')
+    if cfg['epochs'] not in (1,3) or (extended and resume is None):
+        raise ValueError('Continuation requires a completed first phase')
+    anchor = math.ceil(81415 * {'both':13, 'edit':7, 'de_novo':6}[cfg['mode']] / 65)
+    # The three-pass replay defines the cosine horizon, not the stopping point.
     if resume:
         resume = str(Path(resume).resolve())
         required = ['optimizer.pt', 'scheduler.pt', 'rng_state.pth', 'trainer_state.json']
@@ -110,12 +135,19 @@ def train(base_model, adapter, data, config_path, output, *, resume=None, stop_a
             if not (Path(resume) / name).is_file():
                 raise ValueError('Full-state resume is missing ' + name)
         step = json.loads((Path(resume) / 'trainer_state.json').read_text())['global_step']
-        if extended and step < ONE_PASS_STEPS:
+        if step >= cfg['target_steps'] or (extended and step < anchor):
             raise ValueError('Extended training starts after the complete first pass')
     else:
         step = 0
     output = Path(output)
     manifest = dict(config=cfg, training_file_sha256=sha256(data))
+    if resume:
+        origin = json.loads((Path(resume).parent / 'run_manifest.json').read_text())
+        for field in ('seed','data_seed','mode','variant','lora_rank','physical_batch','effective_batch','separation_lambda'):
+            if origin['config'][field] != cfg[field]:
+                raise ValueError('Checkpoint configuration differs: ' + field)
+        if origin['training_file_sha256'] != manifest['training_file_sha256']:
+            raise ValueError('Checkpoint training file differs')
     manifest_path = output / 'run_manifest.json'
     if manifest_path.exists():
         if json.loads(manifest_path.read_text()) != manifest:
@@ -128,14 +160,17 @@ def train(base_model, adapter, data, config_path, output, *, resume=None, stop_a
     manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
     model, tokenizer = load_model(base_model, resume or adapter, variant=cfg['variant'],
                                   training=True, seed=cfg['seed'])
+    if model.peft_config["default"].r != cfg["lora_rank"]:
+        raise ValueError("Unexpected adapter rank")
     dataset = OrderedRecords(data, tokenizer, mode=cfg['mode'], epochs=cfg['epochs'], seed=cfg['data_seed'])
     total_steps = math.ceil(len(dataset) / 65)
-    first_pass_rows = len(dataset) // cfg['epochs']
+    first_pass_rows = dataset.first_pass_rows
     if total_steps != cfg['target_steps']:
         raise ValueError('Training data exposure differs from the registered budget')
 
     class Trainer(StableCompletionTrainerMixin, transformers.Trainer):
-        def _load_from_checkpoint(self, checkpoint, model=None):
+        def _load_from_checkpoint(self, resume_from_checkpoint, model=None):
+            checkpoint = resume_from_checkpoint
             super()._load_from_checkpoint(checkpoint, model=model)
             if cfg['variant'] == 'conditioned':
                 load_composer(model if model is not None else self.model, checkpoint)
@@ -173,6 +208,11 @@ def train(base_model, adapter, data, config_path, output, *, resume=None, stop_a
         def on_train_begin(self, args, state, control, **kwargs):
             if extended:
                 # A declared phase change preserves Adam, RNG and global step.
+                if state.global_step != step or trainer.lr_scheduler.last_epoch != step:
+                    raise RuntimeError("Scheduler or checkpoint step differs")
+                states = trainer.optimizer.state
+                if not states or {int(v["step"]) for v in states.values()} != {step}:
+                    raise RuntimeError("AdamW updates were not restored")
                 rate = learning_rate(state.global_step, first_pass_rows, extended=True)
                 for group in trainer.optimizer.param_groups:
                     group['lr'] = rate
@@ -192,7 +232,7 @@ def train(base_model, adapter, data, config_path, output, *, resume=None, stop_a
             return control
 
     args = transformers.TrainingArguments(
-        output_dir=str(output), max_steps=total_steps, num_train_epochs=cfg['epochs'],
+        output_dir=str(output), max_steps=total_steps, num_train_epochs=1,
         per_device_train_batch_size=physical, gradient_accumulation_steps=65 // physical,
         learning_rate=2e-5, weight_decay=.01, max_grad_norm=1,
         save_strategy='steps', save_steps=500, save_total_limit=None,

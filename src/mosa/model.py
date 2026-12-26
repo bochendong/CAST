@@ -1,3 +1,4 @@
+# Adapted for the CAST journal reproduction package, December 2026.
 """Checkpoint-compatible molecular subspace assembly and initialization."""
 from pathlib import Path
 import json
@@ -72,10 +73,17 @@ def initialize(source, output, *, seed=36001, variant='conditioned'):
     cfg = json.loads((source / 'adapter_config.json').read_text())
     if cfg['r'] != 16 or cfg['lora_alpha'] != 32 or cfg.get('use_rslora', False):
         raise ValueError('Expected the common rank-16, alpha-32 step-zero adapter')
+    import hashlib, math
     state = {}
     for key, tensor in load_file(str(source / 'adapter_model.safetensors')).items():
         if '.lora_A.' in key and tensor.shape[0] == 16:
-            state[key] = torch.cat((tensor[:8], tensor[8:], tensor[8:]), dim=0).contiguous()
+            extra = tensor[8:]
+            if variant == 'dense':
+                value = int.from_bytes(hashlib.sha256(f'dense24:{seed}:{key}'.encode()).digest()[:8], 'little') % (2**63 - 1)
+                gen = torch.Generator(device='cpu').manual_seed(value)
+                extra = torch.empty((8, tensor.shape[1]), dtype=tensor.dtype)
+                torch.nn.init.kaiming_uniform_(extra, a=math.sqrt(5), generator=gen)
+            state[key] = torch.cat((tensor, extra), dim=0).contiguous()
         elif '.lora_B.' in key and tensor.shape[1] == 16 and torch.count_nonzero(tensor) == 0:
             state[key] = torch.cat((tensor[:, :8], tensor[:, 8:], tensor[:, 8:]), dim=1).contiguous()
         else:
@@ -92,7 +100,7 @@ def initialize(source, output, *, seed=36001, variant='conditioned'):
         controller = Composer(names)
         save_file(controller.state_dict(), str(output / 'composer.safetensors'))
         (output / 'composer_config.json').write_text(json.dumps(dict(version=1, module_names=names), indent=2) + '\n')
-    elif variant != 'fixed':
+    elif variant not in ('fixed', 'dense'):
         raise ValueError(variant)
     (output / 'mosa_config.json').write_text(json.dumps(dict(variant=variant, seed=seed), indent=2) + '\n')
 
@@ -112,7 +120,7 @@ def load_model(base_model, adapter, *, variant='conditioned', training=False, se
         install(model, adapter)
     elif variant == 'fixed':
         install_fixed(model)
-    elif variant not in ('joint', 'specialist'):
+    elif variant not in ('joint', 'specialist', 'dense'):
         raise ValueError(variant)
     if training:
         model.config.use_cache = False
